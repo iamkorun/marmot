@@ -153,8 +153,13 @@ pub fn is_path_ignored(rel: &str, is_dir: bool, patterns: &HashSet<String>) -> b
     let segments: Vec<&str> = rel.split('/').collect();
 
     for pat in patterns {
-        let p = pat.as_str();
+        // strip leading slash (anchored-to-root in gitignore syntax)
+        let p = pat.strip_prefix('/').unwrap_or(pat.as_str());
         if p == rel || p == basename {
+            return true;
+        }
+        // anchored bare name like "/target" should also match the dir
+        if !p.contains('/') && segments.first().is_some_and(|s| *s == p) {
             return true;
         }
         if let Some(dir_name) = p.strip_suffix('/') {
