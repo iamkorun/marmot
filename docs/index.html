@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>marmot — audit your repo for files that should be in .gitignore</title>
+<meta name="description" content="A tiny Rust CLI that guards your repo from leaked secrets, build junk, and oversized blobs." />
+
+<meta property="og:title" content="marmot — guard your repo's burrow" />
+<meta property="og:description" content="A tiny Rust CLI that audits your repo for files that should be in .gitignore." />
+<meta property="og:image" content="https://iamkorun.github.io/marmot/og.png" />
+<meta property="og:url" content="https://iamkorun.github.io/marmot" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="marmot — guard your repo's burrow" />
+<meta name="twitter:description" content="Audit your repo for files that should be in .gitignore." />
+<meta name="twitter:image" content="https://iamkorun.github.io/marmot/og.png" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['"JetBrains Mono"', 'monospace'],
+        },
+        colors: {
+          burrow: '#0a0a0b',
+          ember: '#fbbf24',
+        }
+      }
+    }
+  }
+</script>
+<style>
+  html { scroll-behavior: smooth; }
+  body { font-family: 'Inter', sans-serif; background: #09090b; }
+  .grain::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 1;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+  }
+  .glow { box-shadow: 0 0 80px -20px rgba(251,191,36,0.35); }
+  .accent-line {
+    background: linear-gradient(90deg, transparent, #fbbf24 50%, transparent);
+    height: 1px;
+  }
+  @keyframes float { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-8px) rotate(3deg); } }
+  .float { animation: float 5s ease-in-out infinite; display: inline-block; }
+  .copybtn:active { transform: scale(0.97); }
+  .term-line { opacity: 0; animation: fadeIn .5s forwards; }
+  .term-line:nth-child(1){animation-delay:.1s} .term-line:nth-child(2){animation-delay:.4s}
+  .term-line:nth-child(3){animation-delay:.7s} .term-line:nth-child(4){animation-delay:1s}
+  .term-line:nth-child(5){animation-delay:1.3s} .term-line:nth-child(6){animation-delay:1.6s}
+  @keyframes fadeIn { to { opacity: 1; } }
+</style>
+</head>
+<body class="text-zinc-100 grain antialiased">
+
+<!-- NAV -->
+<nav class="relative z-10 max-w-6xl mx-auto px-6 py-6 flex items-center justify-between">
+  <a href="#" class="flex items-center gap-2 font-mono font-semibold">
+    <span class="text-2xl">🐹</span>
+    <span>marmot</span>
+  </a>
+  <div class="flex items-center gap-6 text-sm text-zinc-400">
+    <a href="#features" class="hover:text-ember transition">features</a>
+    <a href="#install" class="hover:text-ember transition">install</a>
+    <a href="https://github.com/iamkorun/marmot" class="hover:text-ember transition">github →</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<header class="relative z-10 max-w-6xl mx-auto px-6 pt-16 pb-32">
+  <div class="grid md:grid-cols-12 gap-10 items-center">
+    <div class="md:col-span-7">
+      <p class="font-mono text-xs uppercase tracking-[0.25em] text-ember mb-6">v0.1 · written in rust</p>
+      <h1 class="text-6xl md:text-7xl font-extrabold leading-[0.95] tracking-tight">
+        guard your<br/>
+        repo's <span class="text-ember">burrow</span>.
+      </h1>
+      <p class="mt-6 text-lg text-zinc-400 max-w-xl leading-relaxed">
+        marmot scans your repo for files that should be in <code class="text-ember font-mono">.gitignore</code> —
+        leaked secrets, build junk, oversized blobs — before git eats them forever.
+      </p>
+
+      <div class="mt-10 flex flex-col sm:flex-row gap-3 max-w-xl">
+        <button id="copy" class="copybtn group flex-1 flex items-center justify-between gap-3 bg-zinc-900 border border-zinc-800 hover:border-ember/60 rounded-lg px-5 py-4 text-left transition glow">
+          <span class="font-mono text-sm">
+            <span class="text-ember select-none">$ </span><span class="text-zinc-100">cargo install marmot</span>
+          </span>
+          <span id="copylabel" class="text-xs text-zinc-500 group-hover:text-ember transition">copy</span>
+        </button>
+        <a href="https://github.com/iamkorun/marmot" class="flex items-center justify-center bg-ember text-zinc-900 font-semibold px-6 py-4 rounded-lg hover:bg-amber-300 transition">
+          GitHub →
+        </a>
+      </div>
+    </div>
+
+    <div class="md:col-span-5">
+      <div class="relative">
+        <div class="absolute -inset-6 bg-ember/10 blur-3xl rounded-full"></div>
+        <div class="relative bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-2xl">
+          <div class="flex items-center gap-2 px-4 py-3 border-b border-zinc-800 bg-zinc-900/50">
+            <span class="w-2.5 h-2.5 rounded-full bg-red-500/70"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-yellow-500/70"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-green-500/70"></span>
+            <span class="ml-3 text-xs font-mono text-zinc-500">~/projects/api</span>
+          </div>
+          <pre class="p-5 font-mono text-[12px] leading-relaxed text-zinc-300">
+<span class="term-line block"><span class="text-ember">$</span> marmot</span>
+<span class="term-line block">🐹 marmot — guarding your burrow</span>
+<span class="term-line block text-red-400">⚠  TRACKED SECRETS (committed!)</span>
+<span class="term-line block text-red-300">   .env            ← rotate now</span>
+<span class="term-line block text-zinc-400">📦 Build  target/  node_modules/</span>
+<span class="term-line block text-ember">→ run `marmot --fix`</span>
+</pre>
+        </div>
+        <div class="absolute -top-8 -right-4 text-6xl float">🐹</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="accent-line max-w-6xl mx-auto"></div>
+
+<!-- PROBLEM / SOLUTION -->
+<section class="max-w-6xl mx-auto px-6 py-24 grid md:grid-cols-2 gap-16">
+  <div>
+    <p class="font-mono text-xs uppercase tracking-widest text-zinc-500">the problem</p>
+    <h2 class="text-3xl md:text-4xl font-bold mt-3">You committed <code class="text-ember font-mono">.env</code> once.</h2>
+    <p class="mt-5 text-zinc-400 leading-relaxed">
+      You won't do it again. Except you will. Or your teammate will. Or an <code class="font-mono text-zinc-300">id_rsa</code>
+      will sneak in next to a 40MB <code class="font-mono text-zinc-300">node_modules</code> nobody noticed. Git doesn't care.
+      GitHub <em>really</em> doesn't care — until it does.
+    </p>
+  </div>
+  <div>
+    <p class="font-mono text-xs uppercase tracking-widest text-ember">the solution</p>
+    <h2 class="text-3xl md:text-4xl font-bold mt-3">A loud little rodent.</h2>
+    <p class="mt-5 text-zinc-400 leading-relaxed">
+      marmot reads every tracked + untracked path, matches against a curated risk list, honors your existing
+      <code class="font-mono text-zinc-300">.gitignore</code>, groups suggestions by category, and screams in red
+      when a real secret is already committed. <code class="font-mono text-ember">--fix</code> writes the patch.
+    </p>
+  </div>
+</section>
+
+<div class="accent-line max-w-6xl mx-auto"></div>
+
+<!-- FEATURES -->
+<section id="features" class="max-w-6xl mx-auto px-6 py-24">
+  <p class="font-mono text-xs uppercase tracking-widest text-ember">features</p>
+  <h2 class="text-4xl md:text-5xl font-bold mt-3 mb-14">Small. Fast. Loud when it matters.</h2>
+
+  <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-5">
+    <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-6 hover:border-ember/40 transition group">
+      <div class="text-3xl mb-4">🔐</div>
+      <h3 class="font-semibold mb-2">Catches real leaks</h3>
+      <p class="text-sm text-zinc-500 leading-relaxed">Detects tracked <code class="font-mono text-zinc-300">.env</code>, <code class="font-mono text-zinc-300">*.key</code>, <code class="font-mono text-zinc-300">*.pem</code>, <code class="font-mono text-zinc-300">id_rsa</code> — and shouts.</p>
+    </div>
+    <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-6 hover:border-ember/40 transition">
+      <div class="text-3xl mb-4">📦</div>
+      <h3 class="font-semibold mb-2">Knows your junk</h3>
+      <p class="text-sm text-zinc-500 leading-relaxed"><code class="font-mono text-zinc-300">node_modules/</code>, <code class="font-mono text-zinc-300">target/</code>, <code class="font-mono text-zinc-300">__pycache__/</code>, <code class="font-mono text-zinc-300">.DS_Store</code> — grouped by category.</p>
+    </div>
+    <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-6 hover:border-ember/40 transition">
+      <div class="text-3xl mb-4">⚡</div>
+      <h3 class="font-semibold mb-2">Fast on huge repos</h3>
+      <p class="text-sm text-zinc-500 leading-relaxed">Skips descending into matched build dirs. Honors your existing <code class="font-mono text-zinc-300">.gitignore</code>.</p>
+    </div>
+    <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-6 hover:border-ember/40 transition">
+      <div class="text-3xl mb-4">🛠</div>
+      <h3 class="font-semibold mb-2">Fixes itself</h3>
+      <p class="text-sm text-zinc-500 leading-relaxed"><code class="font-mono text-ember">--fix</code> appends idempotently. <code class="font-mono text-ember">--json</code> for CI. Exit codes you can grep.</p>
+    </div>
+  </div>
+</section>
+
+<div class="accent-line max-w-6xl mx-auto"></div>
+
+<!-- INSTALL -->
+<section id="install" class="max-w-6xl mx-auto px-6 py-24">
+  <p class="font-mono text-xs uppercase tracking-widest text-ember">install</p>
+  <h2 class="text-4xl md:text-5xl font-bold mt-3 mb-10">One command. One binary.</h2>
+
+  <div class="flex gap-2 mb-4 font-mono text-sm">
+    <button data-tab="cargo" class="tab px-4 py-2 rounded-md bg-ember text-zinc-900 font-semibold">cargo</button>
+    <button data-tab="src" class="tab px-4 py-2 rounded-md bg-zinc-900 text-zinc-400 hover:text-zinc-100 transition">from source</button>
+  </div>
+
+  <div id="tab-cargo" class="tab-panel">
+    <pre class="bg-zinc-950 border border-zinc-800 rounded-xl p-6 font-mono text-sm overflow-x-auto"><span class="text-ember">$</span> cargo install marmot
+<span class="text-ember">$</span> cd ~/some-repo && marmot</pre>
+  </div>
+  <div id="tab-src" class="tab-panel hidden">
+    <pre class="bg-zinc-950 border border-zinc-800 rounded-xl p-6 font-mono text-sm overflow-x-auto"><span class="text-ember">$</span> git clone https://github.com/iamkorun/marmot
+<span class="text-ember">$</span> cd marmot && cargo install --path .</pre>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer class="border-t border-zinc-900 mt-20">
+  <div class="max-w-6xl mx-auto px-6 py-16 grid md:grid-cols-2 gap-10 items-center">
+    <div>
+      <div class="flex items-center gap-2 text-2xl font-mono font-bold">
+        <span>🐹</span> marmot
+      </div>
+      <p class="text-sm text-zinc-500 mt-3">MIT licensed. Built by <a class="text-ember hover:underline" href="https://github.com/iamkorun">Korun</a>.</p>
+    </div>
+    <div class="flex flex-wrap gap-3 md:justify-end">
+      <a href="https://github.com/iamkorun/marmot" class="px-5 py-3 bg-zinc-900 border border-zinc-800 rounded-lg hover:border-ember/60 transition text-sm">★ Star on GitHub</a>
+      <a href="https://buymeacoffee.com/iamkorun" class="px-5 py-3 bg-ember text-zinc-900 font-semibold rounded-lg hover:bg-amber-300 transition text-sm">☕ Buy me a coffee</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // click-to-copy
+  const btn = document.getElementById('copy');
+  const label = document.getElementById('copylabel');
+  btn.addEventListener('click', async () => {
+    await navigator.clipboard.writeText('cargo install marmot');
+    label.textContent = 'copied ✓';
+    label.classList.add('text-ember');
+    setTimeout(() => { label.textContent = 'copy'; label.classList.remove('text-ember'); }, 1600);
+  });
+
+  // tabs
+  document.querySelectorAll('.tab').forEach(t => {
+    t.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(x => {
+        x.classList.remove('bg-ember','text-zinc-900','font-semibold');
+        x.classList.add('bg-zinc-900','text-zinc-400');
+      });
+      t.classList.add('bg-ember','text-zinc-900','font-semibold');
+      t.classList.remove('bg-zinc-900','text-zinc-400');
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById('tab-' + t.dataset.tab).classList.remove('hidden');
+    });
+  });
+</script>
+</body>
+</html>
