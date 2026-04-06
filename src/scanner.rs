@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result};
@@ -246,11 +246,6 @@ pub fn scan(root: &Path, opts: &ScanOptions) -> Result<Report> {
         findings,
         suggested,
     })
-}
-
-#[allow(dead_code)]
-pub fn _path_phantom() -> PathBuf {
-    PathBuf::new()
 }
 
 #[cfg(test)]
