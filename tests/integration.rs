@@ -1,0 +1,159 @@
+use std::fs;
+use std::process::Command;
+
+use assert_cmd::prelude::*;
+use predicates::prelude::*;
+use tempfile::TempDir;
+
+fn marmot() -> Command {
+    Command::cargo_bin("marmot").unwrap()
+}
+
+fn init_repo(dir: &std::path::Path) {
+    Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .arg("init")
+        .arg("-q")
+        .status()
+        .unwrap();
+}
+
+#[test]
+fn clean_repo_exits_zero() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::write(tmp.path().join("README.md"), "hello").unwrap();
+    fs::write(tmp.path().join(".gitignore"), "target/\n").unwrap();
+    marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--no-color")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("clean repo"));
+}
+
+#[test]
+fn detects_env_file() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::write(tmp.path().join(".env"), "SECRET=1").unwrap();
+    marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--no-color")
+        .assert()
+        .failure()
+        .code(1)
+        .stdout(predicate::str::contains(".env"));
+}
+
+#[test]
+fn detects_target_dir() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::create_dir_all(tmp.path().join("target")).unwrap();
+    fs::write(tmp.path().join("target/foo"), "x").unwrap();
+    marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--no-color")
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("target/"));
+}
+
+#[test]
+fn detects_large_file() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    let big = vec![0u8; 2 * 1024 * 1024];
+    fs::write(tmp.path().join("blob.bin"), big).unwrap();
+    marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .args(["--max-size", "1"])
+        .arg("--no-color")
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("blob.bin"));
+}
+
+#[test]
+fn fix_appends_to_gitignore() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::write(tmp.path().join(".env"), "SECRET=1").unwrap();
+    marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--fix")
+        .arg("--no-color")
+        .assert()
+        .failure();
+    let gi = fs::read_to_string(tmp.path().join(".gitignore")).unwrap();
+    assert!(gi.contains("# added by marmot"));
+    assert!(gi.contains(".env"));
+}
+
+#[test]
+fn json_output_is_valid() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::write(tmp.path().join(".env"), "x").unwrap();
+    let out = marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--json")
+        .arg("--no-color")
+        .output()
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(json["findings"].is_array());
+    assert!(!json["findings"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn secrets_section_shown() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::write(tmp.path().join("server.pem"), "x").unwrap();
+    marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--no-color")
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("SECRETS"));
+}
+
+#[test]
+fn skips_already_gitignored_pattern_in_suggestions() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::write(tmp.path().join(".gitignore"), ".env\n").unwrap();
+    fs::write(tmp.path().join(".env"), "x").unwrap();
+    let out = marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--json")
+        .arg("--no-color")
+        .output()
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let suggested = json["suggested"].as_array().unwrap();
+    assert!(
+        suggested.iter().all(|s| s["pattern"] != ".env"),
+        "should not re-suggest .env"
+    );
+}
+
+#[test]
+fn version_flag() {
+    marmot()
+        .arg("--version")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("marmot"));
+}

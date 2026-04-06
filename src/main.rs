@@ -3,9 +3,9 @@ use std::process::ExitCode;
 use clap::Parser;
 
 mod cli;
-mod scanner;
-mod report;
 mod fix;
+mod report;
+mod scanner;
 
 fn main() -> ExitCode {
     let args = cli::Args::parse();

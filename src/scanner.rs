@@ -227,7 +227,7 @@ pub fn scan(root: &Path, opts: &ScanOptions) -> Result<Report> {
         if !is_dir {
             if let Ok(meta) = entry.metadata() {
                 if meta.len() > opts.max_size_bytes {
-                    let pat = format!("{rel_str}");
+                    let pat = rel_str.clone();
                     if !existing.contains(&pat) {
                         suggested_set.insert((Category::LargeFiles, pat.clone()));
                     }
@@ -247,9 +247,7 @@ pub fn scan(root: &Path, opts: &ScanOptions) -> Result<Report> {
         .into_iter()
         .map(|(category, pattern)| Suggestion { category, pattern })
         .collect();
-    suggested.sort_by(|a, b| {
-        (a.category as u8, &a.pattern).cmp(&(b.category as u8, &b.pattern))
-    });
+    suggested.sort_by(|a, b| (a.category as u8, &a.pattern).cmp(&(b.category as u8, &b.pattern)));
 
     Ok(Report {
         findings,
@@ -297,10 +295,7 @@ mod tests {
 
     #[test]
     fn classify_target_dir_only_when_dir() {
-        assert_eq!(
-            classify("target", true),
-            Some((Category::Build, "target/"))
-        );
+        assert_eq!(classify("target", true), Some((Category::Build, "target/")));
         assert_eq!(classify("target", false), None);
     }
 
