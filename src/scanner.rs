@@ -142,13 +142,6 @@ pub fn read_gitignore(root: &Path) -> HashSet<String> {
 /// Get tracked files via `git ls-files`. Returns set of paths relative to root.
 pub fn tracked_files(root: &Path) -> HashSet<String> {
     let mut set = HashSet::new();
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["ls-files", "--cached", "--others", "--exclude-standard"])
-        .output();
-    // We want tracked = cached only. Re-run for cached.
-    let _ = output;
     if let Ok(out) = Command::new("git")
         .arg("-C")
         .arg(root)
