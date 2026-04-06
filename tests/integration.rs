@@ -196,6 +196,29 @@ fn honors_existing_gitignore_target() {
 }
 
 #[test]
+fn fix_is_idempotent() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::write(tmp.path().join(".env"), "x").unwrap();
+    for _ in 0..2 {
+        let _ = marmot()
+            .args(["--path"])
+            .arg(tmp.path())
+            .arg("--fix")
+            .arg("--no-color")
+            .assert();
+    }
+    let gi = fs::read_to_string(tmp.path().join(".gitignore")).unwrap();
+    let header_count = gi.matches("# added by marmot").count();
+    assert_eq!(
+        header_count, 1,
+        "expected 1 marmot header, got {header_count}\n{gi}"
+    );
+    let env_count = gi.lines().filter(|l| l.trim() == ".env").count();
+    assert_eq!(env_count, 1, "expected 1 .env line, got {env_count}\n{gi}");
+}
+
+#[test]
 fn version_flag() {
     marmot()
         .arg("--version")

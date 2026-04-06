@@ -158,7 +158,7 @@ pub fn is_path_ignored(rel: &str, is_dir: bool, patterns: &HashSet<String>) -> b
             return true;
         }
         if let Some(dir_name) = p.strip_suffix('/') {
-            if (is_dir && basename == dir_name) || segments.iter().any(|s| *s == dir_name) {
+            if (is_dir && basename == dir_name) || segments.contains(&dir_name) {
                 return true;
             }
         }
