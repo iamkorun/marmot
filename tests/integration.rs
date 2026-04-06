@@ -150,6 +150,33 @@ fn skips_already_gitignored_pattern_in_suggestions() {
 }
 
 #[test]
+fn target_dir_produces_single_finding() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::create_dir_all(tmp.path().join("target")).unwrap();
+    for i in 0..50 {
+        fs::write(tmp.path().join(format!("target/file{i}.txt")), "x").unwrap();
+    }
+    let out = marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--json")
+        .arg("--no-color")
+        .output()
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let findings = json["findings"].as_array().unwrap();
+    assert_eq!(
+        findings.len(),
+        1,
+        "expected exactly 1 finding for target/, got {}: {:?}",
+        findings.len(),
+        findings
+    );
+    assert_eq!(findings[0]["pattern"], "target/");
+}
+
+#[test]
 fn version_flag() {
     marmot()
         .arg("--version")

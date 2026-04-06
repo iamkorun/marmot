@@ -171,14 +171,8 @@ pub fn scan(root: &Path, opts: &ScanOptions) -> Result<Report> {
     let mut findings: Vec<Finding> = Vec::new();
     let mut suggested_set: HashSet<(Category, String)> = HashSet::new();
 
-    for entry in WalkDir::new(&root)
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| {
-            // skip .git directory
-            !(e.file_type().is_dir() && e.file_name() == ".git")
-        })
-    {
+    let mut it = WalkDir::new(&root).follow_links(false).into_iter();
+    while let Some(entry) = it.next() {
         let entry = match entry {
             Ok(e) => e,
             Err(_) => continue,
@@ -189,6 +183,12 @@ pub fn scan(root: &Path, opts: &ScanOptions) -> Result<Report> {
         }
         let name = entry.file_name().to_string_lossy().to_string();
         let is_dir = entry.file_type().is_dir();
+
+        // skip .git directory entirely
+        if is_dir && name == ".git" {
+            it.skip_current_dir();
+            continue;
+        }
 
         let rel = path.strip_prefix(&root).unwrap_or(path);
         let rel_str = rel.to_string_lossy().to_string();
@@ -211,7 +211,8 @@ pub fn scan(root: &Path, opts: &ScanOptions) -> Result<Report> {
                 size,
             });
             if is_dir {
-                // don't descend into matched dirs (e.g. node_modules) - skip via continue + iter mutation
+                // record one finding for the directory and don't descend
+                it.skip_current_dir();
             }
             continue;
         }
