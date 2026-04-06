@@ -226,3 +226,94 @@ fn version_flag() {
         .success()
         .stdout(predicate::str::contains("marmot"));
 }
+
+/// Helper: stage a file with `git add` so it shows up as tracked.
+fn git_add(dir: &std::path::Path, file: &str) {
+    Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["add", file])
+        .status()
+        .unwrap();
+}
+
+#[test]
+fn tracked_secret_exits_two() {
+    // Untracked .env exits 1 (suggestion). Tracked .env exits 2 (real leak).
+    // This is the documented contract — CI gates rely on it.
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::write(tmp.path().join(".env"), "SECRET=1").unwrap();
+    git_add(tmp.path(), ".env");
+
+    marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--no-color")
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains("TRACKED"));
+}
+
+#[test]
+fn untracked_env_exits_one() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::write(tmp.path().join(".env"), "SECRET=1").unwrap();
+
+    marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--no-color")
+        .assert()
+        .code(1);
+}
+
+#[test]
+fn verbose_and_quiet_are_mutually_exclusive() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+
+    marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--verbose")
+        .arg("--quiet")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("cannot be used"));
+}
+
+#[test]
+fn nonexistent_path_returns_error_exit_code() {
+    marmot()
+        .args(["--path", "/this/path/definitely/does/not/exist/marmot"])
+        .arg("--no-color")
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("error"));
+}
+
+#[test]
+fn json_output_includes_tracked_flag() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::write(tmp.path().join(".env"), "x").unwrap();
+    git_add(tmp.path(), ".env");
+
+    let out = marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--json")
+        .arg("--no-color")
+        .output()
+        .unwrap();
+
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let findings = json["findings"].as_array().unwrap();
+    let env_finding = findings
+        .iter()
+        .find(|f| f["path"] == ".env")
+        .expect(".env should be in findings");
+    assert_eq!(env_finding["tracked"], true);
+}

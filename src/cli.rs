@@ -7,6 +7,17 @@ use crate::fix;
 use crate::report;
 use crate::scanner::{self, ScanOptions};
 
+/// Outcome of a scan, mapped to exit codes by main:
+///   Clean       -> 0
+///   Suggestions -> 1   (untracked risky files / large files)
+///   Tracked     -> 2   (real leak: a tracked file is risky)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanOutcome {
+    Clean,
+    Suggestions,
+    Tracked,
+}
+
 #[derive(Parser, Debug)]
 #[command(
     name = "marmot",
@@ -36,16 +47,17 @@ pub struct Args {
     pub fix: bool,
 
     /// Quiet mode (only errors and findings)
-    #[arg(short, long)]
+    #[arg(short, long, conflicts_with = "verbose")]
     pub quiet: bool,
 
     /// Verbose mode (show every finding grouped)
-    #[arg(short, long)]
+    #[arg(short, long, conflicts_with = "quiet")]
     pub verbose: bool,
 }
 
-/// Returns Ok(true) if clean, Ok(false) if issues found.
-pub fn run(args: Args) -> Result<bool> {
+/// Run a scan and return its outcome. The caller (main) maps the outcome
+/// to a process exit code.
+pub fn run(args: Args) -> Result<ScanOutcome> {
     let opts = ScanOptions {
         max_size_bytes: args.max_size.saturating_mul(1024 * 1024),
     };
@@ -65,5 +77,11 @@ pub fn run(args: Args) -> Result<bool> {
         report::print_human(&report, args.quiet, args.verbose);
     }
 
-    Ok(report.findings.is_empty())
+    if report.findings.is_empty() {
+        Ok(ScanOutcome::Clean)
+    } else if report.findings.iter().any(|f| f.tracked) {
+        Ok(ScanOutcome::Tracked)
+    } else {
+        Ok(ScanOutcome::Suggestions)
+    }
 }
