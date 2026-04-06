@@ -69,6 +69,7 @@
   <div class="flex items-center gap-6 text-sm text-zinc-400">
     <a href="#features" class="hover:text-ember transition">features</a>
     <a href="#install" class="hover:text-ember transition">install</a>
+    <a href="#ci" class="hover:text-ember transition">ci</a>
     <a href="https://github.com/iamkorun/marmot" class="hover:text-ember transition">github →</a>
   </div>
 </nav>
@@ -202,6 +203,70 @@
   </div>
 </section>
 
+<div class="accent-line max-w-6xl mx-auto"></div>
+
+<!-- CI -->
+<section id="ci" class="max-w-6xl mx-auto px-6 py-24">
+  <p class="font-mono text-xs uppercase tracking-widest text-ember">ci gate</p>
+  <h2 class="text-4xl md:text-5xl font-bold mt-3 mb-4">Block leaks at the door.</h2>
+  <p class="text-zinc-400 max-w-2xl leading-relaxed mb-10">
+    marmot uses three exit codes so your CI can react to <em>real</em> leaks differently from
+    untracked suggestions. <code class="font-mono text-ember">2</code> means a tracked secret
+    is in the repo right now — fail loud.
+  </p>
+
+  <div class="grid md:grid-cols-3 gap-4 mb-10">
+    <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-5">
+      <div class="flex items-center justify-between mb-2">
+        <span class="font-mono text-2xl text-green-400">0</span>
+        <span class="text-xs text-zinc-500 uppercase tracking-wider">clean</span>
+      </div>
+      <p class="text-sm text-zinc-400">Nothing risky found.</p>
+    </div>
+    <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-5">
+      <div class="flex items-center justify-between mb-2">
+        <span class="font-mono text-2xl text-yellow-400">1</span>
+        <span class="text-xs text-zinc-500 uppercase tracking-wider">suggest</span>
+      </div>
+      <p class="text-sm text-zinc-400">Untracked risky files. Soft fail.</p>
+    </div>
+    <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-5">
+      <div class="flex items-center justify-between mb-2">
+        <span class="font-mono text-2xl text-red-400">2</span>
+        <span class="text-xs text-zinc-500 uppercase tracking-wider">leak</span>
+      </div>
+      <p class="text-sm text-zinc-400">A tracked secret is in git history.</p>
+    </div>
+  </div>
+
+  <div class="bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden">
+    <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-zinc-800 bg-zinc-900/50">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-red-500/70"></span>
+        <span class="w-2.5 h-2.5 rounded-full bg-yellow-500/70"></span>
+        <span class="w-2.5 h-2.5 rounded-full bg-green-500/70"></span>
+        <span class="ml-3 text-xs font-mono text-zinc-500">.github/workflows/audit.yml</span>
+      </div>
+      <button id="copy-ci" class="copybtn text-xs text-zinc-500 hover:text-ember transition">copy</button>
+    </div>
+    <pre class="p-6 font-mono text-[12px] leading-relaxed text-zinc-300 overflow-x-auto"><span class="text-ember">name:</span> Audit repo
+<span class="text-ember">on:</span> [pull_request]
+<span class="text-ember">jobs:</span>
+  <span class="text-ember">marmot:</span>
+    <span class="text-ember">runs-on:</span> ubuntu-latest
+    <span class="text-ember">steps:</span>
+      - <span class="text-ember">uses:</span> actions/checkout@v4
+      - <span class="text-ember">run:</span> cargo install marmot
+      - <span class="text-ember">name:</span> Block tracked secrets
+        <span class="text-ember">run:</span> |
+          marmot --no-color || code=$?
+          if [ "${code:-0}" -eq 2 ]; then
+            echo "::error::Tracked secret detected"
+            exit 1
+          fi</pre>
+  </div>
+</section>
+
 <!-- FOOTER -->
 <footer class="border-t border-zinc-900 mt-20">
   <div class="max-w-6xl mx-auto px-6 py-16 grid md:grid-cols-2 gap-10 items-center">
@@ -228,6 +293,18 @@
     label.classList.add('text-ember');
     setTimeout(() => { label.textContent = 'copy'; label.classList.remove('text-ember'); }, 1600);
   });
+
+  // CI workflow copy
+  const ciBtn = document.getElementById('copy-ci');
+  if (ciBtn) {
+    ciBtn.addEventListener('click', async () => {
+      const workflow = "name: Audit repo\non: [pull_request]\njobs:\n  marmot:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: cargo install marmot\n      - name: Block tracked secrets\n        run: |\n          marmot --no-color || code=$?\n          if [ \"${code:-0}\" -eq 2 ]; then\n            echo \"::error::Tracked secret detected\"\n            exit 1\n          fi\n";
+      await navigator.clipboard.writeText(workflow);
+      ciBtn.textContent = 'copied ✓';
+      ciBtn.classList.add('text-ember');
+      setTimeout(() => { ciBtn.textContent = 'copy'; ciBtn.classList.remove('text-ember'); }, 1600);
+    });
+  }
 
   // tabs
   document.querySelectorAll('.tab').forEach(t => {

@@ -2,10 +2,11 @@
 
 > Audit your repo for files that should be in `.gitignore`.
 
-[![Stars](https://img.shields.io/github/stars/iamkorun/marmot?style=flat&color=amber)](https://github.com/iamkorun/marmot)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Crates.io](https://img.shields.io/crates/v/marmot.svg)](https://crates.io/crates/marmot)
 [![CI](https://github.com/iamkorun/marmot/actions/workflows/ci.yml/badge.svg)](https://github.com/iamkorun/marmot/actions)
+[![Crates.io](https://img.shields.io/crates/v/marmot.svg)](https://crates.io/crates/marmot)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/iamkorun/marmot?style=flat&color=amber)](https://github.com/iamkorun/marmot)
+[![Buy Me a Coffee](https://img.shields.io/badge/buy%20me%20a%20coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/iamkorun)
 
 ---
 
@@ -42,12 +43,6 @@ cargo install marmot
 git clone https://github.com/iamkorun/marmot
 cd marmot
 cargo install --path .
-```
-
-**Binary release**
-```sh
-# Coming soon — grab from GitHub Releases
-curl -L https://github.com/iamkorun/marmot/releases/latest/download/marmot-x86_64-linux.tar.gz | tar xz
 ```
 
 ## Usage
@@ -138,14 +133,29 @@ $ marmot --json
 | Code | Meaning |
 |------|---------|
 | `0` | Clean — nothing risky found |
-| `1` | Suggestions found (untracked risks) |
-| `2` | **Tracked secret detected** — fail your CI here |
+| `1` | Untracked risky files detected (suggestions) |
+| `2` | **Tracked risky file detected** — a real leak. Fail your CI here. |
+| `3` | Internal error (path doesn't exist, IO error, etc.) |
 
-Use it in CI:
+Use it in CI to block PRs that introduce tracked secrets:
 
 ```yaml
-- name: Audit repo
-  run: cargo install marmot && marmot --json
+# .github/workflows/audit.yml
+name: Audit repo
+on: [pull_request]
+jobs:
+  marmot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install marmot
+      - name: Block tracked secrets
+        run: |
+          marmot --no-color || code=$?
+          if [ "${code:-0}" -eq 2 ]; then
+            echo "::error::Tracked secret detected. Rotate it and remove from history."
+            exit 1
+          fi
 ```
 
 ## Contributing
