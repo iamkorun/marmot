@@ -139,6 +139,50 @@ pub fn read_gitignore(root: &Path) -> HashSet<String> {
     set
 }
 
+/// Check whether a path (relative to repo root) is covered by an existing
+/// .gitignore pattern set. Supports the common forms marmot itself emits:
+/// `name`, `name/`, `*.ext`, `name.*`, `prefix*`, and full relative paths.
+pub fn is_path_ignored(rel: &str, is_dir: bool, patterns: &HashSet<String>) -> bool {
+    if patterns.is_empty() {
+        return false;
+    }
+    let basename = Path::new(rel)
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let segments: Vec<&str> = rel.split('/').collect();
+
+    for pat in patterns {
+        let p = pat.as_str();
+        if p == rel || p == basename {
+            return true;
+        }
+        if let Some(dir_name) = p.strip_suffix('/') {
+            if (is_dir && basename == dir_name) || segments.iter().any(|s| *s == dir_name) {
+                return true;
+            }
+        }
+        if let Some(ext) = p.strip_prefix("*.") {
+            if let Some(file_ext) = Path::new(&basename).extension().and_then(|e| e.to_str()) {
+                if file_ext == ext {
+                    return true;
+                }
+            }
+        }
+        if let Some(stem) = p.strip_suffix(".*") {
+            if basename.starts_with(stem) && basename.len() > stem.len() {
+                return true;
+            }
+        }
+        if let Some(stem) = p.strip_suffix('*') {
+            if !stem.is_empty() && basename.starts_with(stem) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Get tracked files via `git ls-files`. Returns set of paths relative to root.
 pub fn tracked_files(root: &Path) -> HashSet<String> {
     let mut set = HashSet::new();
@@ -192,6 +236,14 @@ pub fn scan(root: &Path, opts: &ScanOptions) -> Result<Report> {
 
         let rel = path.strip_prefix(&root).unwrap_or(path);
         let rel_str = rel.to_string_lossy().to_string();
+
+        // honor existing .gitignore — skip anything already ignored
+        if is_path_ignored(&rel_str, is_dir, &existing) {
+            if is_dir {
+                it.skip_current_dir();
+            }
+            continue;
+        }
 
         // pattern classification
         if let Some((category, pat)) = classify(&name, is_dir) {

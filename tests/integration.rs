@@ -177,6 +177,25 @@ fn target_dir_produces_single_finding() {
 }
 
 #[test]
+fn honors_existing_gitignore_target() {
+    let tmp = TempDir::new().unwrap();
+    init_repo(tmp.path());
+    fs::write(tmp.path().join(".gitignore"), "target/\n").unwrap();
+    fs::create_dir_all(tmp.path().join("target")).unwrap();
+    fs::write(tmp.path().join("target/foo"), "x").unwrap();
+    let out = marmot()
+        .args(["--path"])
+        .arg(tmp.path())
+        .arg("--json")
+        .arg("--no-color")
+        .output()
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let findings = json["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 0, "expected 0 findings, got {findings:?}");
+}
+
+#[test]
 fn version_flag() {
     marmot()
         .arg("--version")
